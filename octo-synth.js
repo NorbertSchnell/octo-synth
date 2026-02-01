@@ -1,4 +1,143 @@
 /***********************************************************
+ * Octo Synth
+ */
+export default class OctoSynth {
+  constructor(audioContext, numStrings = 4, pitch = 0.5, detune = 0.5, cutoff = 0.5, feedback = 0.5, volume = 0.5, tempo = 0.5, spread = 0.5) {
+    this.audioContext = audioContext
+    this.numStrings = numStrings;
+
+    this.detuneFactors = [];
+    this.strings = [];
+    this.sequencer = null;
+    this.events = [];
+    this.delays = [];
+
+    const outputGain = audioContext.createGain();
+    outputGain.gain.value = 1;
+    outputGain.connect(audioContext.destination);
+    this.outputGain = outputGain;
+
+    const merger = audioContext.createChannelMerger(2);
+    merger.connect(outputGain);
+    merger.channelCount = 1;
+    merger.channelCountMode = "explicit";
+    merger.channelInterpretation = "discrete";
+
+    for (let i = 0; i < numStrings; i++) {
+      const gain = audioContext.createGain();
+      gain.connect(merger, 0, (i % 2 === 0));
+
+      const string = new KarplusStrong(audioContext, gain);
+      this.strings.push(string);
+
+      const detuneFactor = (2 * i / (numStrings - 1)) - 1;
+      this.detuneFactors.push(detuneFactor);
+    }
+
+    this.sequencer = new Sequencer(audioContext, 0.05);
+
+    this.normPitch = pitch;
+    this.normDetune = detune;
+    this.updatePitchAndDetune();
+
+    this.setCutoff(cutoff);
+    this.setFeedback(feedback);
+
+    this.normTempo = tempo;
+    this.normSpread = spread;
+    this.updateTempoAndSpread();
+
+    this.setVolume(volume);
+  }
+
+  setPitch(value) {
+    this.normPitch = value;
+    this.updatePitchAndDetune();
+  }
+
+  setDetune(value) {
+    this.normDetune = value;
+    this.updatePitchAndDetune();
+  }
+
+  updatePitchAndDetune() {
+    const pitch = 3300 + 2400 * this.normPitch;
+    const detune = 20 * (20 ** this.normDetune);
+
+    for (let i = 0; i < this.numStrings; i++) {
+      const string = this.strings[i];
+      const detuneFactor = this.detuneFactors[i];
+      string.setPitch(pitch + detune * detuneFactor);
+    }
+  }
+
+  setCutoff(value) {
+    const cutoff = 6900 + 2400 * value;
+
+    for (let string of this.strings) {
+      string.setCutoff(cutoff);
+    }
+  }
+
+  setFeedback(value) {
+    const feedback = 2 * (value - 1);
+
+    for (let string of this.strings) {
+      string.setFeedback(feedback);
+    }
+  }
+
+  setVolume(value) {
+    let gainValue = 0;
+
+    if (value > 0) {
+      const level = 60 * (value - 1);
+      gainValue = decibelTolinear(level);
+    }
+
+    this.outputGain.gain.value = gainValue;
+  }
+
+  setTempo(value) {
+    this.normTempo = value;
+    this.updateTempoAndSpread();
+  }
+
+  setSpread(value) {
+    this.normSpread = value;
+    this.updateTempoAndSpread();
+  }
+
+  updateTempoAndSpread() {
+    for (let i = 0; i < this.numStrings; i++) {
+      const event = this.events[i];
+
+      const tempo = 60 * (4 ** this.normTempo);
+      const period = 60 / tempo;
+      const delay = this.normSpread * period * i;
+
+      if (event) {
+        event.delay = delay;
+        event.period = period;
+      } else {
+        const string = this.strings[i];
+        this.events[i] = this.sequencer.add(0, (time) => {
+          string.pluck(time);
+        }, period, delay);
+      }
+    }
+  }
+
+  start() {
+    this.sequencer.start();
+  }
+
+  stop() {
+    this.sequencer.stop();
+  }
+};
+
+/***********************************************************
  * Sequencer
  */
 class Sequencer {
@@ -139,124 +278,6 @@ class KarplusStrong {
     source.start(time, 0, 0.02);
   }
 }
-
-/***********************************************************
- * Bonk Synth
- */
-export default class BonkSynth {
-  constructor(audioContext, numStrings = 4, pitch = 0.5, detune = 0.5, cutoff = 0.5, feedback = 0.5, volume = 0.5, tempo = 0.5, spread = 0.5) {
-    this.audioContext = audioContext
-    this.numStrings = numStrings;
-
-    this.detuneFactors = [];
-    this.strings = [];
-    this.sequencer = null;
-    this.events = [];
-    this.delays = [];
-
-    const outputGain = audioContext.createGain();
-    outputGain.gain.value = 1;
-    outputGain.connect(audioContext.destination);
-    this.outputGain = outputGain;
-
-    const merger = audioContext.createChannelMerger(2);
-    merger.connect(outputGain);
-    merger.channelCount = 1;
-    merger.channelCountMode = "explicit";
-    merger.channelInterpretation = "discrete";
-
-    for (let i = 0; i < numStrings; i++) {
-      const gain = audioContext.createGain();
-      gain.connect(merger, 0, (i % 2 === 0));
-
-      const string = new KarplusStrong(audioContext, gain);
-      this.strings.push(string);
-
-      const detuneFactor = (2 * i / (numStrings - 1)) - 1;
-      this.detuneFactors.push(detuneFactor);
-    }
-
-    this.sequencer = new Sequencer(audioContext, 0.05);
-
-    this.setPitchAndDetune(pitch, detune);
-    this.setCutoff(cutoff);
-    this.setFeedback(feedback);
-    this.setVolume(volume);
-    this.setTempoAndSpread(tempo, spread);
-  }
-
-  setPitchAndDetune(normPitch, normDetune) {
-    this.normPitch = normPitch;
-    this.normDetune = normDetune;
-
-    const pitch = 3300 + 2400 * this.normPitch;
-    const detune = 20 * (20 ** normDetune);
-
-    for (let i = 0; i < this.numStrings; i++) {
-      const string = this.strings[i];
-      const detuneFactor = this.detuneFactors[i];
-      string.setPitch(pitch + detune * detuneFactor);
-    }
-  }
-
-  setCutoff(value) {
-    const cutoff = 6900 + 2400 * value;
-
-    for (let string of this.strings) {
-      string.setCutoff(cutoff);
-    }
-  }
-
-  setFeedback(value) {
-    const feedback = 2 * (value - 1);
-
-    for (let string of this.strings) {
-      string.setFeedback(feedback);
-    }
-  }
-
-  setVolume(value) {
-    let gainValue = 0;
-
-    if (value > 0) {
-      const level = 60 * (value - 1);
-      gainValue = decibelTolinear(level);
-    }
-
-    this.outputGain.gain.value = gainValue;
-  }
-
-  setTempoAndSpread(normTempo, normSpread) {
-    this.normTempo = normTempo;
-    this.normSpread = normSpread;
-
-    for (let i = 0; i < this.numStrings; i++) {
-      const event = this.events[i];
-
-      const tempo = 60 * (4 ** normTempo);
-      const period = 60 / tempo;
-      const delay = this.normSpread * period * i;
-
-      if (event) {
-        event.delay = delay;
-        event.period = period;
-      } else {
-        const string = this.strings[i];
-        this.events[i] = this.sequencer.add(0, (time) => {
-          string.pluck(time);
-        }, period, delay);
-      }
-    }
-  }
-
-  start() {
-    this.sequencer.start();
-  }
-
-  stop() {
-    this.sequencer.stop();
-  }
-};
 
 /***********************************************************
  * helper functions

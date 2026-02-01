@@ -38,13 +38,13 @@ let synth = null;
       pitchSlider.addEventListener('input', (event) => {
         const value = parseFloat(event.target.value);
         pitchNumber.innerHTML = value;
-        synth.setPitchAndDetune(value, synth.normDetune);
+        synth.setPitch(value);
       });
 
       detuneSlider.addEventListener('input', (event) => {
         const value = parseFloat(event.target.value);
         detuneNumber.innerHTML = value;
-        synth.setPitchAndDetune(synth.normPitch, value);
+        synth.setDetune(value);
       });
 
       cutoffSlider.addEventListener('input', (event) => {
@@ -62,13 +62,13 @@ let synth = null;
       tempoSlider.addEventListener('input', (event) => {
         const value = parseFloat(event.target.value);
         tempoNumber.innerHTML = value;
-        synth.setTempoAndSpread(value, synth.normSpread);
+        synth.setTempo(value);
       });
 
       spreadSlider.addEventListener('input', (event) => {
         const value = parseFloat(event.target.value);
         spreadNumber.innerHTML = value;
-        synth.setTempoAndSpread(synth.normTempo, value);
+        synth.setSpread(value);
       });
 
       volumeSlider.addEventListener('input', (event) => {
